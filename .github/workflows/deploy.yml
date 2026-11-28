@@ -26,7 +26,7 @@ jobs:
 
       - name: Build production SPA
         env:
-          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://api-fechamento.example.com/api' }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://mayor-memphis-shopzilla-basket.trycloudflare.com/api' }}
         run: npm run build
 
       - name: Publish to gh-pages branch
