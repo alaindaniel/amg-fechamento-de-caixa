@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { DashboardView } from './components/DashboardView';
@@ -8,161 +8,244 @@ import { FormasPagamentoView } from './components/FormasPagamentoView';
 import { AuditoriaView } from './components/AuditoriaView';
 import { AdminPanel } from './components/AdminPanel';
 import { LoginScreen } from './components/LoginScreen';
+import { AdminLoginScreen } from './components/AdminLoginScreen';
+import { LegalPages } from './components/LegalPages';
 import {
-  getCurrentSession,
-  saveCurrentSession,
-  logout,
-  getCompanyInfo
-} from './services/storage';
-import type { SubscriberAccount } from './types';
+  apiRequest,
+  clearAdminTokens,
+  clearStoreTokens,
+  getAdminTokens,
+  getStoreTokens,
+} from './services/api';
+import type { AdminUserSession, StoreContextData } from './types';
+
+function readHashRoute(): string {
+  const h = window.location.hash.replace(/^#\/?/, '').trim();
+  return h || 'caixa';
+}
 
 export function App() {
-  const [currentUser, setCurrentUser] = useState<SubscriberAccount | null>(null);
-  const [activeTab, setActiveTab] = useState<string>('dashboard');
-  const [refreshKey, setRefreshKey] = useState<number>(0);
-  const [adminSimulatingTenant, setAdminSimulatingTenant] = useState<SubscriberAccount | null>(null);
+  const [route, setRoute] = useState<string>(() => readHashRoute());
+  const [storeContext, setStoreContext] = useState<StoreContextData | null>(
+    null,
+  );
+  const [selectedYear, setSelectedYear] = useState<number>(2026);
+  const [adminUser, setAdminUser] = useState<AdminUserSession | null>(null);
+  const [initializing, setInitializing] = useState<boolean>(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+
+  const navigateHash = (target: string) => {
+    window.location.hash = `#/${target}`;
+    setRoute(target);
+  };
 
   useEffect(() => {
-    const session = getCurrentSession();
-    if (session) {
-      setCurrentUser(session);
-      if (session.role === 'ADMIN') {
-        setActiveTab('admin');
-      }
+    const onHashChange = () => setRoute(readHashRoute());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const loadStoreSession = useCallback(async () => {
+    const { accessToken } = getStoreTokens();
+    if (!accessToken) {
+      setStoreContext(null);
+      return false;
+    }
+    try {
+      const ctx = await apiRequest<StoreContextData>('/store/context', {
+        scope: 'STORE',
+      });
+      setStoreContext(ctx);
+      setSelectedYear(ctx.company.activeYear);
+      return true;
+    } catch {
+      clearStoreTokens();
+      setStoreContext(null);
+      return false;
     }
   }, []);
 
-  const handleLoginSuccess = (account: SubscriberAccount) => {
-    setCurrentUser(account);
-    setAdminSimulatingTenant(null);
-    if (account.role === 'ADMIN') {
-      setActiveTab('admin');
-    } else {
-      setActiveTab('dashboard');
+  const loadAdminSession = useCallback(async () => {
+    const { accessToken } = getAdminTokens();
+    if (!accessToken) {
+      setAdminUser(null);
+      return false;
     }
-    setRefreshKey(prev => prev + 1);
-  };
-
-  const handleLogout = () => {
-    logout();
-    setCurrentUser(null);
-    setAdminSimulatingTenant(null);
-    setActiveTab('dashboard');
-  };
-
-  const handleRefresh = () => {
-    setRefreshKey(prev => prev + 1);
-  };
-
-  const handleUserUpdated = (updatedUser: SubscriberAccount) => {
-    setCurrentUser(updatedUser);
-    saveCurrentSession(updatedUser);
-    setRefreshKey(prev => prev + 1);
-  };
-
-  // Admin acessando o fechamento de uma empresa assinante específica
-  const handleAdminSwitchToTenant = (tenantAccount: SubscriberAccount) => {
-    setAdminSimulatingTenant(tenantAccount);
-    saveCurrentSession(tenantAccount); // Contextualiza tenant ativo
-    setActiveTab('dashboard');
-    setRefreshKey(prev => prev + 1);
-  };
-
-  // Retornar da simulação para a visão administrativa
-  const handleReturnToAdmin = () => {
-    if (currentUser && currentUser.role === 'ADMIN') {
-      saveCurrentSession(currentUser);
-      setAdminSimulatingTenant(null);
-      setActiveTab('admin');
-      setRefreshKey(prev => prev + 1);
+    try {
+      const res = await apiRequest<{ admin: AdminUserSession }>(
+        '/admin/auth/me',
+        { scope: 'ADMIN' },
+      );
+      if (res.admin.mustChangePassword) {
+        setAdminUser(null);
+        return false;
+      }
+      setAdminUser(res.admin);
+      return true;
+    } catch {
+      clearAdminTokens();
+      setAdminUser(null);
+      return false;
     }
-  };
+  }, []);
 
-  // Se não estiver logado, exibe tela de login
-  if (!currentUser) {
-    return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
+  useEffect(() => {
+    Promise.all([loadStoreSession(), loadAdminSession()]).finally(() =>
+      setInitializing(false),
+    );
+  }, [loadStoreSession, loadAdminSession]);
+
+  // Páginas públicas de Privacidade (LGPD) e Termos
+  if (route === 'privacidade') {
+    return (
+      <LegalPages mode="PRIVACY" onBack={() => navigateHash('caixa')} />
+    );
+  }
+  if (route === 'termos') {
+    return <LegalPages mode="TERMS" onBack={() => navigateHash('caixa')} />;
   }
 
-  const effectiveUser = adminSimulatingTenant || currentUser;
-  const company = getCompanyInfo(effectiveUser.id);
+  if (initializing) {
+    return (
+      <div className="min-h-screen bg-[#002b54] text-white flex items-center justify-center font-bold">
+        Carregando sistema...
+      </div>
+    );
+  }
 
-  const getTabTitle = () => {
-    switch (activeTab) {
-      case 'admin':
-        return {
-          title: 'Painel Administrativo Master',
-          subtitle: 'Gestão completa de assinantes, status de mensalidade e faturamento recorrente (MRR)'
-        };
-      case 'dashboard':
-        return {
-          title: 'Dashboard Financeiro Anual',
-          subtitle: `Visão executiva com indicadores de Vendas, Despesas, CMV e DIV de ${company.name}`
-        };
-      case 'caixa':
-        return {
-          title: 'Fechamento de Caixa Diário',
-          subtitle: 'Lançamento de movimentações por meio de pagamento e despesas discriminadas'
-        };
-      case 'relatorios':
-        return {
-          title: 'Relatórios Financeiros Mensais',
-          subtitle: 'Consolidado mês a mês com exportação executiva em PDF'
-        };
-      case 'cartoes':
-        return {
-          title: 'Gestão de Formas de Pagamento',
-          subtitle: 'Cadastro e ativação das modalidades e bandeiras de cartão/voucher aceitas'
-        };
-      case 'auditoria':
-        return {
-          title: 'Centro de Auditoria & Antifraude',
-          subtitle: 'Trilha de auditoria contra fraudes internas e conferência matemática com a planilha ODS'
-        };
-      default:
-        return { title: 'Sistema de Fechamento', subtitle: '' };
+  // Rota separada exclusiva do Dono do SaaS (#/admin)
+  if (route === 'admin') {
+    if (!adminUser) {
+      return (
+        <AdminLoginScreen
+          onAdminAuthenticated={(adm) => setAdminUser(adm)}
+          onBackToStoreLogin={() => navigateHash('caixa')}
+        />
+      );
     }
+    return (
+      <AdminPanel
+        adminUser={adminUser}
+        onLogoutAdmin={() => {
+          clearAdminTokens();
+          setAdminUser(null);
+        }}
+        onEnterStoreSupportMode={async () => {
+          await loadStoreSession();
+          navigateHash('caixa');
+        }}
+      />
+    );
+  }
+
+  // Rota das Lojas Assinantes
+  if (!storeContext) {
+    return (
+      <LoginScreen
+        onLoginSuccess={async () => {
+          await loadStoreSession();
+          navigateHash('caixa');
+        }}
+        onOpenAdminLogin={() => navigateHash('admin')}
+        onOpenLegal={(m) =>
+          navigateHash(m === 'PRIVACY' ? 'privacidade' : 'termos')
+        }
+      />
+    );
+  }
+
+  const activeTab = [
+    'caixa',
+    'dashboard',
+    'relatorios',
+    'cartoes',
+    'auditoria',
+  ].includes(route)
+    ? route
+    : 'caixa';
+
+  const tabMeta: Record<string, { title: string; subtitle: string }> = {
+    caixa: {
+      title: 'Fechamento Diário (Estilo Planilha)',
+      subtitle:
+        'Digite os valores como na planilha: tudo calcula e salva sozinho',
+    },
+    dashboard: {
+      title: 'Resumo Anual da Loja',
+      subtitle: `Visão consolidada de vendas, despesas, CMV e DIV (${selectedYear})`,
+    },
+    relatorios: {
+      title: 'Relatórios Mensais & Impressão PDF',
+      subtitle: 'Extrato completo por forma de pagamento pronto para imprimir',
+    },
+    cartoes: {
+      title: 'Formas de Pagamento',
+      subtitle: 'Ative, oculte ou cadastre bandeiras de cartão, voucher e Pix',
+    },
+    auditoria: {
+      title: 'Auditoria Antifraude',
+      subtitle:
+        'Histórico completo de quem lançou, alterou ou excluiu valores',
+    },
   };
 
-  const { title, subtitle } = getTabTitle();
+  const { title, subtitle } = tabMeta[activeTab] || tabMeta.caixa;
+  const isSupportMode = Boolean(
+    storeContext.user.impersonatedByAdminEmail,
+  );
 
   return (
-    <div className="flex h-screen bg-slate-100 font-sans text-slate-900 antialiased overflow-hidden">
-      {/* Left Sidebar */}
+    <div className="flex min-h-screen bg-slate-100 font-sans text-slate-900 antialiased">
       <Sidebar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        companyName={company.name}
-        year={company.year}
-        currentUser={currentUser}
-        onLogout={handleLogout}
-        onReturnToAdmin={adminSimulatingTenant ? handleReturnToAdmin : undefined}
+        setActiveTab={(t) => navigateHash(t)}
+        companyName={storeContext.company.name}
+        year={selectedYear}
+        currentUser={storeContext.user}
+        onLogout={() => {
+          clearStoreTokens();
+          setStoreContext(null);
+        }}
+        onReturnToAdmin={
+          isSupportMode
+            ? () => {
+                clearStoreTokens(true);
+                loadStoreSession();
+                navigateHash('admin');
+              }
+            : undefined
+        }
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+      <div className="flex-1 flex flex-col min-w-0">
         <Header
           title={title}
           subtitle={subtitle}
-          currentUser={currentUser}
-          onRefresh={handleRefresh}
-          onLogout={handleLogout}
-          onOpenAdmin={currentUser.role === 'ADMIN' ? () => setActiveTab('admin') : undefined}
-          onUserUpdated={handleUserUpdated}
+          contextData={storeContext}
+          selectedYear={selectedYear}
+          onYearChange={(y) => setSelectedYear(y)}
+          onRefresh={loadStoreSession}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
-        <main className="p-8 max-w-7xl w-full mx-auto space-y-6" key={refreshKey}>
-          {activeTab === 'admin' && currentUser.role === 'ADMIN' && (
-            <AdminPanel
-              onSwitchToTenant={handleAdminSwitchToTenant}
-              currentUser={currentUser}
-              onUserUpdated={handleUserUpdated}
+        <main className="p-3 sm:p-6 max-w-[1600px] w-full mx-auto space-y-6">
+          {activeTab === 'caixa' && <CaixaView activeYear={selectedYear} />}
+          {activeTab === 'dashboard' && (
+            <DashboardView activeYear={selectedYear} />
+          )}
+          {activeTab === 'relatorios' && (
+            <RelatoriosView activeYear={selectedYear} />
+          )}
+          {activeTab === 'cartoes' && (
+            <FormasPagamentoView
+              isOwner={storeContext.user.role === 'OWNER'}
             />
           )}
-          {activeTab === 'dashboard' && <DashboardView />}
-          {activeTab === 'caixa' && <CaixaView />}
-          {activeTab === 'relatorios' && <RelatoriosView />}
-          {activeTab === 'cartoes' && <FormasPagamentoView />}
-          {activeTab === 'auditoria' && <AuditoriaView />}
+          {activeTab === 'auditoria' && (
+            <AuditoriaView companyCnpj={storeContext.company.cnpj} />
+          )}
         </main>
       </div>
     </div>

@@ -1,196 +1,154 @@
 import React, { useState } from 'react';
-import { KeyRound, X, Save, CheckCircle, AlertCircle, Eye, EyeOff } from 'lucide-react';
-import { updateSubscriber } from '../services/storage';
-import type { SubscriberAccount } from '../types';
+import { KeyRound, X, CheckCircle, AlertCircle } from 'lucide-react';
+import { apiRequest } from '../services/api';
 
 interface ChangePasswordModalProps {
   isOpen: boolean;
   onClose: () => void;
-  currentUser: SubscriberAccount;
-  onPasswordChanged: (updatedAccount: SubscriberAccount) => void;
+  scope: 'STORE' | 'ADMIN';
+  userEmail: string;
 }
 
 export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   isOpen,
   onClose,
-  currentUser,
-  onPasswordChanged
+  scope,
+  userEmail,
 }) => {
-  const [currentPasswordInput, setCurrentPasswordInput] = useState<string>('');
-  const [newPassword, setNewPassword] = useState<string>('');
-  const [confirmPassword, setConfirmPassword] = useState<string>('');
-  const [showCurrent, setShowCurrent] = useState<boolean>(false);
-  const [showNew, setShowNew] = useState<boolean>(false);
-  const [error, setError] = useState<string>('');
-  const [success, setSuccess] = useState<boolean>(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-
-    // Valida senha atual
-    if (currentPasswordInput.trim() !== currentUser.password) {
-      setError('A senha atual informada está incorreta.');
+    if (newPassword.length < 8) {
+      setError('A nova senha deve ter pelo menos 8 caracteres.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('A confirmação da nova senha não confere.');
       return;
     }
 
-    // Valida nova senha
-    if (!newPassword.trim()) {
-      setError('Por favor, informe a nova senha.');
-      return;
+    setLoading(true);
+    try {
+      const endpoint =
+        scope === 'ADMIN'
+          ? '/admin/auth/change-password'
+          : '/auth/change-password';
+      await apiRequest(endpoint, {
+        method: 'POST',
+        scope,
+        body: { currentPassword, newPassword },
+      });
+      setSuccess(true);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setTimeout(() => {
+        setSuccess(false);
+        onClose();
+      }, 1200);
+    } catch (err: any) {
+      setError(err?.message || 'Não foi possível alterar a senha.');
+    } finally {
+      setLoading(false);
     }
-
-    if (newPassword.trim().length < 4) {
-      setError('A nova senha deve ter no mínimo 4 caracteres.');
-      return;
-    }
-
-    if (newPassword.trim() !== confirmPassword.trim()) {
-      setError('A confirmação não coincide com a nova senha.');
-      return;
-    }
-
-    // Salva nova senha
-    const updatedAccounts = updateSubscriber(currentUser.id, {
-      password: newPassword.trim()
-    });
-
-    const updated = updatedAccounts.find(a => a.id === currentUser.id) || {
-      ...currentUser,
-      password: newPassword.trim()
-    };
-
-    setSuccess(true);
-    setTimeout(() => {
-      setSuccess(false);
-      onPasswordChanged(updated);
-      onClose();
-    }, 1000);
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden animate-scale-in">
-        {/* Header */}
-        <div className="p-5 bg-slate-900 text-white flex items-center justify-between">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+        <div className="p-5 bg-[#004586] text-white flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-400">
-              <KeyRound className="w-5 h-5" />
-            </div>
+            <KeyRound className="w-5 h-5" />
             <div>
-              <h2 className="text-sm font-bold tracking-tight">Alterar Senha de Acesso</h2>
-              <p className="text-[11px] text-slate-400">
-                Conta: <span className="text-emerald-400 font-semibold">{currentUser.companyName}</span>
-              </p>
+              <h2 className="text-base font-bold">Trocar Minha Senha</h2>
+              <p className="text-xs text-blue-100">{userEmail}</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
-          {/* Senha Atual */}
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 text-sm">
           <div>
-            <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1">
-              Senha Atual *
+            <label className="block font-bold text-slate-700 mb-1">
+              Senha Atual
             </label>
-            <div className="relative">
-              <input
-                type={showCurrent ? 'text' : 'password'}
-                required
-                value={currentPasswordInput}
-                onChange={e => setCurrentPasswordInput(e.target.value)}
-                placeholder="Digite sua senha atual"
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowCurrent(!showCurrent)}
-                className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
-              >
-                {showCurrent ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
+            <input
+              type="password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#004586] focus:outline-none"
+            />
           </div>
 
-          {/* Nova Senha */}
           <div>
-            <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1">
-              Nova Senha *
+            <label className="block font-bold text-slate-700 mb-1">
+              Nova Senha (mínimo 8 caracteres)
             </label>
-            <div className="relative">
-              <input
-                type={showNew ? 'text' : 'password'}
-                required
-                value={newPassword}
-                onChange={e => setNewPassword(e.target.value)}
-                placeholder="Digite a nova senha desejada"
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowNew(!showNew)}
-                className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
-              >
-                {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-            <p className="text-[10px] text-slate-400 mt-1">
-              Mínimo de 4 caracteres. Use uma senha forte e segura.
-            </p>
+            <input
+              type="password"
+              required
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#004586] focus:outline-none"
+            />
           </div>
 
-          {/* Confirmar Nova Senha */}
           <div>
-            <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1">
-              Confirmar Nova Senha *
+            <label className="block font-bold text-slate-700 mb-1">
+              Confirmar Nova Senha
             </label>
             <input
               type="password"
               required
               value={confirmPassword}
-              onChange={e => setConfirmPassword(e.target.value)}
-              placeholder="Digite a nova senha novamente"
-              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#004586] focus:outline-none"
             />
           </div>
 
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-center space-x-2 text-rose-700 font-bold">
+            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl flex items-center space-x-2 text-xs font-semibold">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {success && (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center space-x-2 text-emerald-800 font-bold">
-              <CheckCircle className="w-4 h-4 shrink-0 text-emerald-600" />
+            <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl flex items-center space-x-2 text-xs font-bold">
+              <CheckCircle className="w-4 h-4 shrink-0" />
               <span>Senha alterada com sucesso!</span>
             </div>
           )}
 
-          {/* Actions */}
-          <div className="pt-4 border-t border-slate-100 flex items-center justify-end space-x-3">
+          <div className="pt-3 flex justify-end space-x-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+              className="px-4 py-2.5 rounded-xl border border-slate-300 font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold shadow-md shadow-emerald-500/20 transition-colors cursor-pointer"
+              disabled={loading}
+              className="px-5 py-2.5 rounded-xl bg-[#004586] hover:bg-[#00366b] text-white font-bold cursor-pointer disabled:opacity-60"
             >
-              <Save className="w-4 h-4" />
-              <span>Salvar Nova Senha</span>
+              {loading ? 'Salvando...' : 'Salvar Nova Senha'}
             </button>
           </div>
         </form>

@@ -1,25 +1,28 @@
 import React from 'react';
 import {
   LayoutDashboard,
-  Calculator,
+  Table2,
   FileSpreadsheet,
   CreditCard,
+  ShieldCheck,
   Building2,
   DollarSign,
   ShieldAlert,
-  ShieldCheck,
-  LogOut
+  LogOut,
+  X,
 } from 'lucide-react';
-import type { SubscriberAccount } from '../types';
+import type { StoreUserSession } from '../types';
 
 interface SidebarProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
   companyName: string;
   year: number;
-  currentUser: SubscriberAccount;
+  currentUser: StoreUserSession;
   onLogout: () => void;
   onReturnToAdmin?: () => void;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -29,74 +32,89 @@ export const Sidebar: React.FC<SidebarProps> = ({
   year,
   currentUser,
   onLogout,
-  onReturnToAdmin
+  onReturnToAdmin,
+  mobileOpen,
+  onCloseMobile,
 }) => {
   const menuItems = [
-    { id: 'dashboard', label: 'Dashboard Anual', icon: LayoutDashboard },
-    { id: 'caixa', label: 'Fechamento de Caixa', icon: Calculator },
-    { id: 'relatorios', label: 'Relatórios Mensais', icon: FileSpreadsheet },
+    { id: 'caixa', label: 'Planilha de Caixa', icon: Table2 },
+    { id: 'dashboard', label: 'Resumo do Ano', icon: LayoutDashboard },
+    { id: 'relatorios', label: 'Relatórios & PDF', icon: FileSpreadsheet },
     { id: 'cartoes', label: 'Formas de Pagamento', icon: CreditCard },
-    { id: 'auditoria', label: 'Auditoria & Antifraude', icon: ShieldCheck }
+    { id: 'auditoria', label: 'Auditoria Antifraude', icon: ShieldCheck },
   ];
 
-  // Se o usuário for ADMIN, adiciona atalho para Gestão de Assinantes
-  if (currentUser.role === 'ADMIN') {
-    menuItems.push({ id: 'admin', label: 'Gestão de Assinantes', icon: ShieldAlert });
-  }
-
-  return (
-    <aside className="w-64 bg-slate-900 text-slate-100 flex flex-col justify-between h-screen sticky top-0 shadow-xl border-r border-slate-800 shrink-0">
+  const navContent = (
+    <aside className="w-64 bg-[#002b54] text-white flex flex-col justify-between h-full shadow-xl shrink-0">
       <div>
-        {/* Brand Header */}
-        <div className="p-5 border-b border-slate-800 flex items-center space-x-3 bg-slate-950/50">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-slate-950 font-bold shrink-0">
-            <DollarSign className="w-6 h-6 stroke-[2.5]" />
+        <div className="p-5 border-b border-white/10 flex items-center justify-between">
+          <div className="flex items-center space-x-3 overflow-hidden">
+            <div className="w-10 h-10 rounded-xl bg-white text-[#004586] flex items-center justify-center font-black shrink-0">
+              <DollarSign className="w-6 h-6 stroke-[2.5]" />
+            </div>
+            <div className="overflow-hidden">
+              <h1
+                className="font-bold text-sm leading-tight truncate"
+                title={companyName}
+              >
+                {companyName}
+              </h1>
+              <p className="text-xs text-blue-200 font-semibold mt-0.5">
+                Exercício {year}
+              </p>
+            </div>
           </div>
-          <div className="overflow-hidden">
-            <h1 className="font-bold text-sm tracking-tight text-white leading-tight truncate" title={companyName}>
-              {companyName}
-            </h1>
-            <p className="text-xs text-emerald-400 font-medium mt-0.5">
-              Fechamento {year}
-            </p>
-          </div>
+
+          <button
+            onClick={onCloseMobile}
+            className="lg:hidden p-1.5 rounded-lg hover:bg-white/10"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
-        {/* Indicador de Admin simulando cliente */}
         {onReturnToAdmin && (
-          <div className="p-3 bg-purple-900/40 border-b border-purple-800/60 flex items-center justify-between text-xs">
-            <div className="flex items-center space-x-1.5 text-purple-300 font-bold">
-              <ShieldAlert className="w-3.5 h-3.5" />
-              <span>Visão de Assinante</span>
+          <div className="p-3 bg-purple-900 border-b border-purple-700 flex items-center justify-between text-xs">
+            <div className="flex items-center space-x-1.5 font-bold text-purple-100">
+              <ShieldAlert className="w-4 h-4" />
+              <span>Modo Suporte</span>
             </div>
             <button
               onClick={onReturnToAdmin}
-              className="text-[10px] bg-purple-600 hover:bg-purple-500 text-white px-2 py-0.5 rounded font-bold transition-colors cursor-pointer"
+              className="px-2.5 py-1 bg-white text-purple-950 rounded-md font-bold text-xs cursor-pointer"
             >
               Voltar ao Admin
             </button>
           </div>
         )}
 
-        {/* Navigation Menu */}
-        <nav className="p-3 space-y-1">
-          <div className="px-3 py-2 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
-            Navegação Principal
-          </div>
-          {menuItems.map(item => {
+        <nav className="p-3 space-y-1.5">
+          {menuItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (
               <button
                 key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 cursor-pointer ${
+                onClick={() => {
+                  setActiveTab(item.id);
+                  onCloseMobile();
+                }}
+                style={
                   isActive
-                    ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20 font-semibold'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    ? { backgroundColor: '#ffffff', color: '#002b54' }
+                    : undefined
+                }
+                className={`w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-white text-[#002b54] shadow-md'
+                    : 'text-blue-100 hover:bg-white/10 hover:text-white'
                 }`}
               >
-                <Icon className={`w-4 h-4 ${isActive ? 'text-slate-950' : 'text-slate-400'}`} />
+                <Icon
+                  className={`w-5 h-5 shrink-0 ${
+                    isActive ? 'text-[#004586]' : 'text-blue-200'
+                  }`}
+                />
                 <span>{item.label}</span>
               </button>
             );
@@ -104,28 +122,43 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
       </div>
 
-      {/* Footer Status & Logout */}
-      <div className="p-4 border-t border-slate-800 bg-slate-950/40 text-xs text-slate-400 space-y-3">
+      <div className="p-4 border-t border-white/10 bg-black/20 text-xs space-y-3">
         <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <Building2 className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="truncate max-w-[110px]" title={currentUser.companyName}>
-              {currentUser.companyName}
+          <div className="flex items-center space-x-2 overflow-hidden">
+            <Building2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span className="truncate font-semibold" title={currentUser.name}>
+              {currentUser.name}
             </span>
           </div>
-          <span className="bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded text-[10px] font-bold border border-emerald-500/20">
-            {currentUser.role === 'ADMIN' ? 'MASTER' : 'ASSINANTE'}
+          <span className="px-2 py-0.5 rounded bg-white/10 text-[10px] font-bold">
+            {currentUser.role === 'OWNER' ? 'DONO' : 'CAIXA'}
           </span>
         </div>
 
         <button
           onClick={onLogout}
-          className="w-full flex items-center justify-center space-x-2 py-2 px-3 bg-slate-800 hover:bg-rose-500/20 hover:text-rose-400 text-slate-300 rounded-lg text-xs font-bold transition-all cursor-pointer border border-slate-700/60"
+          className="w-full py-2.5 px-3 rounded-xl bg-white/10 hover:bg-rose-600 text-white font-bold flex items-center justify-center space-x-2 transition-colors cursor-pointer"
         >
-          <LogOut className="w-3.5 h-3.5" />
+          <LogOut className="w-4 h-4" />
           <span>Sair da Conta</span>
         </button>
       </div>
     </aside>
+  );
+
+  return (
+    <>
+      <div className="hidden lg:block h-screen sticky top-0">{navContent}</div>
+
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-950/60"
+            onClick={onCloseMobile}
+          />
+          <div className="relative z-10 h-full">{navContent}</div>
+        </div>
+      )}
+    </>
   );
 };

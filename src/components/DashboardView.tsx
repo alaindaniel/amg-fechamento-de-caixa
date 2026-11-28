@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   TrendingUp,
   CreditCard,
   DollarSign,
   Receipt,
   PieChart as PieIcon,
-  Percent
+  Percent,
 } from 'lucide-react';
 import {
   BarChart,
@@ -15,278 +15,314 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
-  ResponsiveContainer
+  ResponsiveContainer,
 } from 'recharts';
-import { getAnnualSummary } from '../services/storage';
+import { apiRequest } from '../services/api';
+import { formatCentsCurrency, formatPctBr } from '../utils/formatters';
+import type { AnnualReportsResponse } from '../types';
 
-export const DashboardView: React.FC = () => {
-  const data = getAnnualSummary();
+interface DashboardViewProps {
+  activeYear: number;
+}
 
-  const formatMoney = (val: number) => {
-    return val.toLocaleString('pt-BR', {
-      style: 'currency',
-      currency: 'BRL'
-    });
-  };
+export const DashboardView: React.FC<DashboardViewProps> = ({ activeYear }) => {
+  const [data, setData] = useState<AnnualReportsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const formatPct = (val: number) => {
-    return (val * 100).toFixed(2) + '%';
-  };
+  useEffect(() => {
+    let mounted = true;
+    setLoading(true);
+    apiRequest<AnnualReportsResponse>(`/store/reports/${activeYear}`)
+      .then((res) => {
+        if (mounted) setData(res);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [activeYear]);
 
-  const chartData = data.monthlyReports.map(r => ({
-    name: r.monthName.substring(0, 3),
-    Vendas: r.totalSales,
-    Despesas: r.totalExpenses,
-    CMV: r.totalCmv,
-    DIV: r.totalDiv
+  if (loading || !data) {
+    return (
+      <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-500 font-semibold">
+        Carregando resumo anual de {activeYear}...
+      </div>
+    );
+  }
+
+  const { summary, company, monthlyReports } = data;
+  const chartData = monthlyReports.map((r) => ({
+    name: r.monthName.slice(0, 3),
+    Vendas: r.totalSalesBrl,
+    Despesas: r.totalExpensesBrl,
+    CMV: r.totalCmvBrl,
   }));
 
   return (
     <div className="space-y-6">
-      {/* Top KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-        {/* Vendas Totais */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm relative overflow-hidden">
+      {/* Cards Principais */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase text-slate-500 tracking-wider">
-              Vendas Totais
+            <span className="text-xs font-bold uppercase text-slate-500">
+              Vendas no Ano
             </span>
-            <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600">
-              <TrendingUp className="w-4 h-4" />
-            </div>
+            <TrendingUp className="w-4 h-4 text-emerald-600" />
           </div>
-          <p className="text-xl font-bold text-slate-900 mt-3 tracking-tight">
-            {formatMoney(data.totalSales)}
+          <p className="text-xl font-black text-slate-900 mt-2">
+            {formatCentsCurrency(summary.totalSalesCents)}
           </p>
-          <p className="text-[11px] text-slate-500 mt-1">Acumulado do ano 2026</p>
+          <p className="text-xs text-slate-500 mt-1">Exercício {company.year}</p>
         </div>
 
-        {/* Dinheiro */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase text-slate-500 tracking-wider">
+            <span className="text-xs font-bold uppercase text-slate-500">
               Em Dinheiro
             </span>
-            <div className="p-2 rounded-lg bg-teal-50 text-teal-600">
-              <DollarSign className="w-4 h-4" />
-            </div>
+            <DollarSign className="w-4 h-4 text-teal-600" />
           </div>
-          <p className="text-xl font-bold text-slate-900 mt-3 tracking-tight">
-            {formatMoney(data.totalCash)}
+          <p className="text-xl font-black text-slate-900 mt-2">
+            {formatCentsCurrency(summary.totalCashCents)}
           </p>
-          <p className="text-[11px] text-teal-600 font-medium mt-1">
-            {formatPct(data.cashPct)} do total de vendas
+          <p className="text-xs text-teal-700 font-semibold mt-1">
+            {formatPctBr(summary.cashPct)} das vendas
           </p>
         </div>
 
-        {/* Cartões */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase text-slate-500 tracking-wider">
-              Cartões / Vouchers
+            <span className="text-xs font-bold uppercase text-slate-500">
+              Cartões / Pix
             </span>
-            <div className="p-2 rounded-lg bg-blue-50 text-blue-600">
-              <CreditCard className="w-4 h-4" />
-            </div>
+            <CreditCard className="w-4 h-4 text-[#004586]" />
           </div>
-          <p className="text-xl font-bold text-slate-900 mt-3 tracking-tight">
-            {formatMoney(data.totalCards)}
+          <p className="text-xl font-black text-slate-900 mt-2">
+            {formatCentsCurrency(summary.totalCardsCents)}
           </p>
-          <p className="text-[11px] text-blue-600 font-medium mt-1">
-            {formatPct(data.cardsPct)} do total de vendas
+          <p className="text-xs text-[#004586] font-semibold mt-1">
+            {formatPctBr(summary.cardsPct)} das vendas
           </p>
         </div>
 
-        {/* Total Despesas */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase text-slate-500 tracking-wider">
+            <span className="text-xs font-bold uppercase text-slate-500">
               Total Despesas
             </span>
-            <div className="p-2 rounded-lg bg-rose-50 text-rose-600">
-              <Receipt className="w-4 h-4" />
-            </div>
+            <Receipt className="w-4 h-4 text-rose-600" />
           </div>
-          <p className="text-xl font-bold text-slate-900 mt-3 tracking-tight">
-            {formatMoney(data.totalExpenses)}
+          <p className="text-xl font-black text-rose-700 mt-2">
+            {formatCentsCurrency(summary.totalExpensesCents)}
           </p>
-          <p className="text-[11px] text-rose-600 font-medium mt-1">
-            {formatPct(data.expensesPct)} das vendas
+          <p className="text-xs text-rose-600 font-semibold mt-1">
+            {formatPctBr(summary.expensesPct)} das vendas
           </p>
         </div>
 
-        {/* CMV */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase text-slate-500 tracking-wider">
-              CMV Total
+            <span className="text-xs font-bold uppercase text-slate-500">
+              CMV (Mercadorias)
             </span>
-            <div className="p-2 rounded-lg bg-amber-50 text-amber-600">
-              <PieIcon className="w-4 h-4" />
-            </div>
+            <PieIcon className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="text-xl font-bold text-slate-900 mt-3 tracking-tight">
-            {formatMoney(data.totalCmv)}
+          <p className="text-xl font-black text-slate-900 mt-2">
+            {formatCentsCurrency(summary.totalCmvCents)}
           </p>
-          <p className="text-[11px] text-amber-600 font-semibold mt-1">
-            CMV Médio: {formatPct(data.cmvPct)}
+          <p className="text-xs text-amber-700 font-bold mt-1">
+            {formatPctBr(summary.cmvPct)} sobre vendas
           </p>
         </div>
 
-        {/* DIV */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase text-slate-500 tracking-wider">
-              DIV Total
+            <span className="text-xs font-bold uppercase text-slate-500">
+              DIV (Gerais)
             </span>
-            <div className="p-2 rounded-lg bg-purple-50 text-purple-600">
-              <Percent className="w-4 h-4" />
-            </div>
+            <Percent className="w-4 h-4 text-purple-600" />
           </div>
-          <p className="text-xl font-bold text-slate-900 mt-3 tracking-tight">
-            {formatMoney(data.totalDiv)}
+          <p className="text-xl font-black text-slate-900 mt-2">
+            {formatCentsCurrency(summary.totalDivCents)}
           </p>
-          <p className="text-[11px] text-purple-600 font-medium mt-1">
-            DIV Médio: {formatPct(data.divPct)}
+          <p className="text-xs text-purple-700 font-semibold mt-1">
+            {formatPctBr(summary.divPct)} sobre vendas
           </p>
         </div>
       </div>
 
-      {/* Chart & KPI Summaries */}
+      {/* Gráfico + Médias de CMV */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Financial Bar Chart */}
-        <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Evolução Mensal de Vendas e Custos
-              </h2>
-              <p className="text-xs text-slate-500">
-                Comparativo de Receita Bruta, Despesas Totais e CMV por Mês
-              </p>
-            </div>
-          </div>
+        <div className="lg:col-span-2 bg-white p-5 sm:p-6 rounded-xl border border-slate-200 shadow-xs">
+          <h2 className="text-base font-black text-slate-900 mb-1">
+            Evolução Mensal ({company.year})
+          </h2>
+          <p className="text-xs text-slate-500 mb-5">
+            Comparativo mês a mês de Vendas, Despesas Totais e CMV
+          </p>
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+              <BarChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                <XAxis dataKey="name" stroke="#64748B" fontSize={12} tickLine={false} />
-                <YAxis stroke="#64748B" fontSize={11} tickLine={false} tickFormatter={val => `R$${(val/1000).toFixed(0)}k`} />
-                <Tooltip
-                  formatter={(val: any) => [formatMoney(Number(val) || 0)]}
-                  contentStyle={{ backgroundColor: '#0F172A', borderRadius: '8px', color: '#FFF', fontSize: '12px' }}
+                <XAxis dataKey="name" stroke="#475569" fontSize={12} />
+                <YAxis
+                  stroke="#475569"
+                  fontSize={11}
+                  tickFormatter={(v) => `R$${(v / 1000).toFixed(0)}k`}
                 />
-                <Legend wrapperStyle={{ paddingTop: '15px', fontSize: '12px' }} />
-                <Bar dataKey="Vendas" fill="#10B981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Despesas" fill="#F43F5E" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="CMV" fill="#F59E0B" radius={[4, 4, 0, 0]} />
+                <Tooltip
+                  formatter={(v: any) => [
+                    Number(v || 0).toLocaleString('pt-BR', {
+                      style: 'currency',
+                      currency: 'BRL',
+                    }),
+                  ]}
+                />
+                <Legend />
+                <Bar dataKey="Vendas" fill="#004586" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Despesas" fill="#e11d48" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="CMV" fill="#d97706" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* CMV Semester Indicators Box */}
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
+        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs flex flex-col justify-between space-y-4">
           <div>
-            <h2 className="text-base font-bold text-slate-900">Indicadores de CMV</h2>
-            <p className="text-xs text-slate-500">Métricas acumuladas idênticas à planilha ODS</p>
+            <h2 className="text-base font-black text-slate-900">
+              Médias Semestrais de CMV
+            </h2>
+            <p className="text-xs text-slate-500">
+              Cálculo idêntico à aba Resumo_Anual da planilha
+            </p>
+          </div>
 
-            <div className="mt-6 space-y-4">
-              <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
-                <div className="text-xs text-slate-500 font-medium">Média CMV 1º Semestre</div>
-                <div className="text-2xl font-bold text-amber-600 mt-1">
-                  {formatPct(data.avgCmvH1)}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">Janeiro a Junho</div>
+          <div className="space-y-3">
+            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+              <div className="text-xs text-slate-500 font-semibold">
+                Média CMV 1º Semestre (Jan–Jun)
               </div>
-
-              <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
-                <div className="text-xs text-slate-500 font-medium">Média CMV 2º Semestre</div>
-                <div className="text-2xl font-bold text-amber-600 mt-1">
-                  {formatPct(data.avgCmvH2)}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">Julho a Dezembro</div>
+              <div className="text-2xl font-black text-amber-600 mt-1">
+                {formatPctBr(summary.avgCmvH1)}
               </div>
+            </div>
 
-              <div className="p-4 bg-slate-900 text-white rounded-lg shadow-sm">
-                <div className="text-xs text-slate-300 font-medium">Média Anual de CMV</div>
-                <div className="text-2xl font-bold text-emerald-400 mt-1">
-                  {formatPct(data.avgCmvAnnual)}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">Média ponderada do exercício</div>
+            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+              <div className="text-xs text-slate-500 font-semibold">
+                Média CMV 2º Semestre (Jul–Dez)
+              </div>
+              <div className="text-2xl font-black text-amber-600 mt-1">
+                {formatPctBr(summary.avgCmvH2)}
+              </div>
+            </div>
+
+            <div className="p-4 bg-[#004586] text-white rounded-xl shadow-xs">
+              <div className="text-xs text-blue-100 font-semibold">
+                Média Anual de CMV
+              </div>
+              <div className="text-2xl font-black mt-1">
+                {formatPctBr(summary.avgCmvAnnual)}
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Annual Summary Table (Resumo_Anual) */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="p-5 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Relatório Anual Consolidado — {data.company.name} ({data.company.year})
-            </h2>
-            <p className="text-xs text-slate-500">
-              Exercício financeiro oficial de {data.company.year}
-            </p>
-          </div>
+      {/* Tabela Resumo Anual */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="p-4 bg-[#004586] text-white font-bold text-sm">
+          RESUMO ANUAL — {company.name} ({company.year})
         </div>
-
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead>
-              <tr className="bg-slate-100/80 text-slate-700 font-semibold border-b border-slate-200">
+              <tr className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                 <th className="py-3 px-4">Mês</th>
                 <th className="py-3 px-4 text-right">Venda</th>
                 <th className="py-3 px-4 text-right">Dinheiro</th>
-                <th className="py-3 px-4 text-right">Cartão</th>
+                <th className="py-3 px-4 text-right">Cartão / Pix</th>
                 <th className="py-3 px-4 text-right">Despesas</th>
                 <th className="py-3 px-4 text-right">DIV</th>
                 <th className="py-3 px-4 text-right">CMV</th>
                 <th className="py-3 px-4 text-right">CMV %</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-800">
-              {data.monthlyReports.map((r, idx) => (
-                <tr key={idx} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="py-3 px-4 font-medium">{r.monthName}</td>
-                  <td className="py-3 px-4 text-right font-medium text-slate-900">
-                    {formatMoney(r.totalSales)}
+            <tbody className="divide-y divide-slate-100">
+              {monthlyReports.map((r) => (
+                <tr key={r.month} className="hover:bg-slate-50">
+                  <td className="py-2.5 px-4 font-bold text-slate-900">
+                    {r.monthName}
                   </td>
-                  <td className="py-3 px-4 text-right">{formatMoney(r.totalCash)}</td>
-                  <td className="py-3 px-4 text-right">{formatMoney(r.totalCards)}</td>
-                  <td className="py-3 px-4 text-right text-rose-600">{formatMoney(r.totalExpenses)}</td>
-                  <td className="py-3 px-4 text-right text-purple-600">{formatMoney(r.totalDiv)}</td>
-                  <td className="py-3 px-4 text-right text-amber-600 font-medium">{formatMoney(r.totalCmv)}</td>
-                  <td className="py-3 px-4 text-right font-bold text-amber-600">
-                    {r.totalSales > 0 ? formatPct(r.cmvPct) : '-'}
+                  <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">
+                    {formatCentsCurrency(r.totalSalesCents)}
+                  </td>
+                  <td className="py-2.5 px-4 text-right font-mono">
+                    {formatCentsCurrency(r.totalCashCents)}
+                  </td>
+                  <td className="py-2.5 px-4 text-right font-mono">
+                    {formatCentsCurrency(r.totalCardsCents)}
+                  </td>
+                  <td className="py-2.5 px-4 text-right font-mono text-rose-700">
+                    {formatCentsCurrency(r.totalExpensesCents)}
+                  </td>
+                  <td className="py-2.5 px-4 text-right font-mono text-purple-700">
+                    {formatCentsCurrency(r.totalDivCents)}
+                  </td>
+                  <td className="py-2.5 px-4 text-right font-mono text-amber-700 font-semibold">
+                    {formatCentsCurrency(r.totalCmvCents)}
+                  </td>
+                  <td className="py-2.5 px-4 text-right font-mono font-bold text-amber-800">
+                    {r.totalSalesCents > 0 ? formatPctBr(r.cmvPct) : '-'}
                   </td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
-              {/* TOTAL ROW */}
-              <tr className="bg-slate-900 text-white font-bold text-xs border-t-2 border-slate-900">
-                <td className="py-3.5 px-4 uppercase tracking-wider">TOTAL ANUAL</td>
-                <td className="py-3.5 px-4 text-right text-emerald-400">{formatMoney(data.totalSales)}</td>
-                <td className="py-3.5 px-4 text-right">{formatMoney(data.totalCash)}</td>
-                <td className="py-3.5 px-4 text-right">{formatMoney(data.totalCards)}</td>
-                <td className="py-3.5 px-4 text-right text-rose-300">{formatMoney(data.totalExpenses)}</td>
-                <td className="py-3.5 px-4 text-right text-purple-300">{formatMoney(data.totalDiv)}</td>
-                <td className="py-3.5 px-4 text-right text-amber-300">{formatMoney(data.totalCmv)}</td>
-                <td className="py-3.5 px-4 text-right text-amber-400">{formatPct(data.cmvPct)}</td>
+              <tr className="bg-slate-900 text-white font-bold">
+                <td className="py-3 px-4">TOTAL ANUAL</td>
+                <td className="py-3 px-4 text-right font-mono text-emerald-400">
+                  {formatCentsCurrency(summary.totalSalesCents)}
+                </td>
+                <td className="py-3 px-4 text-right font-mono">
+                  {formatCentsCurrency(summary.totalCashCents)}
+                </td>
+                <td className="py-3 px-4 text-right font-mono">
+                  {formatCentsCurrency(summary.totalCardsCents)}
+                </td>
+                <td className="py-3 px-4 text-right font-mono text-rose-300">
+                  {formatCentsCurrency(summary.totalExpensesCents)}
+                </td>
+                <td className="py-3 px-4 text-right font-mono text-purple-300">
+                  {formatCentsCurrency(summary.totalDivCents)}
+                </td>
+                <td className="py-3 px-4 text-right font-mono text-amber-300">
+                  {formatCentsCurrency(summary.totalCmvCents)}
+                </td>
+                <td className="py-3 px-4 text-right font-mono text-amber-300">
+                  {formatPctBr(summary.cmvPct)}
+                </td>
               </tr>
-              {/* PERCENTAGES ROW */}
               <tr className="bg-slate-800 text-slate-200 text-xs font-semibold">
-                <td className="py-2.5 px-4 text-slate-400">PARTICIPAÇÃO %</td>
-                <td className="py-2.5 px-4 text-right">100,00%</td>
-                <td className="py-2.5 px-4 text-right">{formatPct(data.cashPct)}</td>
-                <td className="py-2.5 px-4 text-right">{formatPct(data.cardsPct)}</td>
-                <td className="py-2.5 px-4 text-right text-rose-300">{formatPct(data.expensesPct)}</td>
-                <td className="py-2.5 px-4 text-right text-purple-300">{formatPct(data.divPct)}</td>
-                <td className="py-2.5 px-4 text-right text-amber-300">{formatPct(data.cmvPct)}</td>
-                <td className="py-2.5 px-4 text-right text-slate-400">-</td>
+                <td className="py-2 px-4">PARTICIPAÇÃO %</td>
+                <td className="py-2 px-4 text-right">100,00%</td>
+                <td className="py-2 px-4 text-right">
+                  {formatPctBr(summary.cashPct)}
+                </td>
+                <td className="py-2 px-4 text-right">
+                  {formatPctBr(summary.cardsPct)}
+                </td>
+                <td className="py-2 px-4 text-right text-rose-300">
+                  {formatPctBr(summary.expensesPct)}
+                </td>
+                <td className="py-2 px-4 text-right text-purple-300">
+                  {formatPctBr(summary.divPct)}
+                </td>
+                <td className="py-2 px-4 text-right text-amber-300">
+                  {formatPctBr(summary.cmvPct)}
+                </td>
+                <td className="py-2 px-4 text-right">-</td>
               </tr>
             </tfoot>
           </table>

@@ -7,10 +7,30 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies & Builds
 node_modules
 dist
 dist-ssr
+backend/node_modules
+backend/dist
 *.local
+
+# Secrets & Environment Variables (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+ACESSO_INICIAL*.txt
+*credentials*
+
+# Backups & Local Database Volumes
+backups/
+backend/backups/
+postgres_data/
+*.sql.gz
+*.dump
 
 # Editor directories and files
 .vscode/*

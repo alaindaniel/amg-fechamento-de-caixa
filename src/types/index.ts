@@ -1,95 +1,248 @@
-export interface CompanyInfo {
-  name: string;
-  year: number;
-  initialBalance: number;
-}
-
-export type UserRole = 'ADMIN' | 'SUBSCRIBER';
-
-export type SubscriptionStatus = 'ACTIVE' | 'TRIAL' | 'EXPIRED' | 'BLOCKED';
-
-export interface SubscriberAccount {
-  id: string;
-  cnpj: string; // Ex: "00.000.000/0001-00" ou apenas números
-  companyName: string; // Razão Social / Nome Fantasia
-  email: string;
-  password: string; // Senha de acesso
-  role: UserRole;
-  status: SubscriptionStatus;
-  planName: string; // Mensal Pro, Basic, etc.
-  monthlyFee: number; // Ex: 97.00
-  expiresAt: string; // YYYY-MM-DD
-  createdAt: string;
-  lastLogin?: string;
-  phone?: string;
-  notes?: string;
-}
+export type PaymentMethodCategory =
+  | 'CASH'
+  | 'CARD'
+  | 'VOUCHER'
+  | 'PIX'
+  | 'OTHER';
 
 export interface PaymentMethod {
   id: string;
   name: string;
-  type: 'CASH' | 'CARD' | 'VOUCHER' | 'PIX' | 'OTHER';
+  type: PaymentMethodCategory;
+  sortOrder: number;
   active: boolean;
+}
+
+export interface StoreUserSession {
+  id: string;
+  email: string;
+  name: string;
+  role: 'OWNER' | 'OPERATOR';
+  mustChangePassword?: boolean;
+  impersonatedByAdminEmail?: string | null;
+}
+
+export interface StoreSubscriptionBanner {
+  planName: string;
+  monthlyFeeCents: number;
+  monthlyFeeBrl: number;
+  status: 'ACTIVE' | 'TRIAL' | 'EXPIRED' | 'BLOCKED';
+  expiresAt: string;
+  gracePeriodDays: number;
+  daysUntilExpiry: number;
+  inGracePeriod: boolean;
+  showExpiryWarning: boolean;
+}
+
+export interface StoreContextData {
+  company: {
+    name: string;
+    cnpj: string;
+    activeYear: number;
+    availableYears: number[];
+    initialBalanceCents: number;
+    initialBalanceBrl: number;
+  };
+  user: StoreUserSession;
+  subscription: StoreSubscriptionBanner;
+}
+
+export interface SpreadsheetDayRow {
+  date: string;
+  day: number;
+  weekdayLabel: string;
+  initialBalanceCents: number;
+  hasInitialOverride: boolean;
+  payments: Record<string, number>; // paymentMethodId -> cents
+  totalCashCents: number;
+  totalCardsCents: number;
+  totalSalesCents: number;
+  cashEntryCents: number;
+  reductionZCents: number;
+  cashDifferenceCents: number;
+  totalCmvCents: number;
+  totalDivCents: number;
+  totalExpensesCents: number;
+  finalBalanceCents: number;
+  notes: string;
+  updatedByName: string | null;
+}
+
+export interface SpreadsheetMonthData {
+  month: number;
+  monthCode: string;
+  monthName: string;
+  daysInMonth: number;
+  activeSalesDays: number;
+  initialBalanceCents: number;
+  totalSalesCents: number;
+  totalCashCents: number;
+  totalCardsCents: number;
+  totalCashEntryCents: number;
+  totalReductionZCents: number;
+  cashDifferenceCents: number;
+  totalCmvCents: number;
+  totalDivCents: number;
+  totalExpensesCents: number;
+  cmvPct: number;
+  divPct: number;
+  dailyAverageCents: number;
+  salesExpectationCents: number;
+  finalBalanceCents: number;
+  paymentsByMethod: Array<{
+    paymentMethodId: string;
+    method: string;
+    type: string;
+    amountCents: number;
+    amountBrl: number;
+    percentage: number;
+  }>;
+  days: SpreadsheetDayRow[];
 }
 
 export interface ExpenseItem {
   id: string;
-  month: string;
+  date: string;
+  day: number;
   supplier: string;
   invoiceNumber: string;
   invoiceDate: string;
   category: 'CMV' | 'DIV';
-  amount: number;
+  amountCents: number;
+  amountBrl: number;
+  createdByName?: string | null;
 }
 
-export type AuditActionType = 'CREATE' | 'UPDATE' | 'DELETE' | 'CASH_CLOSING';
+export interface SpreadsheetMonthResponse {
+  companyName: string;
+  year: number;
+  paymentMethods: PaymentMethod[];
+  month: SpreadsheetMonthData;
+  expenses: ExpenseItem[];
+}
+
+export interface AnnualReportsResponse {
+  company: {
+    name: string;
+    year: number;
+    initialBalanceCents: number;
+    initialBalanceBrl: number;
+  };
+  summary: {
+    totalSalesCents: number;
+    totalSalesBrl: number;
+    totalCashCents: number;
+    totalCashBrl: number;
+    totalCardsCents: number;
+    totalCardsBrl: number;
+    totalExpensesCents: number;
+    totalExpensesBrl: number;
+    totalCmvCents: number;
+    totalCmvBrl: number;
+    totalDivCents: number;
+    totalDivBrl: number;
+    yearEndBalanceCents: number;
+    yearEndBalanceBrl: number;
+    cashPct: number;
+    cardsPct: number;
+    expensesPct: number;
+    cmvPct: number;
+    divPct: number;
+    avgCmvH1: number;
+    avgCmvH2: number;
+    avgCmvAnnual: number;
+  };
+  monthlyReports: Array<{
+    month: string;
+    monthNumber: number;
+    monthName: string;
+    activeSalesDays: number;
+    initialBalanceCents: number;
+    initialBalanceBrl: number;
+    totalSalesCents: number;
+    totalSalesBrl: number;
+    totalCashCents: number;
+    totalCashBrl: number;
+    totalCardsCents: number;
+    totalCardsBrl: number;
+    totalCashEntryCents: number;
+    totalCashEntryBrl: number;
+    totalReductionZCents: number;
+    totalReductionZBrl: number;
+    cashDifferenceCents: number;
+    cashDifferenceBrl: number;
+    totalExpensesCents: number;
+    totalExpensesBrl: number;
+    totalCmvCents: number;
+    totalCmvBrl: number;
+    totalDivCents: number;
+    totalDivBrl: number;
+    cmvPct: number;
+    divPct: number;
+    dailyAverageCents: number;
+    dailyAverageBrl: number;
+    salesExpectationCents: number;
+    salesExpectationBrl: number;
+    finalBalanceCents: number;
+    finalBalanceBrl: number;
+    payments: Array<{
+      paymentMethodId: string;
+      method: string;
+      type: string;
+      amountCents: number;
+      amountBrl: number;
+      percentage: number;
+    }>;
+  }>;
+}
 
 export interface AuditLogItem {
   id: string;
-  timestamp: string; // ISO String
-  userIdentifier: string; // CNPJ / Razão Social do usuário logado
+  createdAt: string;
+  userIdentifier: string;
   userName: string;
-  action: AuditActionType;
-  entity: string; // 'Despesa / Compra' | 'Fechamento Diário' | 'Forma de Pagamento'
-  details: string; // Descrição legível
-  justification?: string; // Motivo obrigatório da alteração/remoção
-  previousValue?: string; // Snapshot do valor anterior
-  newValue?: string; // Snapshot do valor novo
+  userRole: string;
+  action: string;
+  entity: string;
+  entityId?: string | null;
+  details: string;
+  justification?: string | null;
+  previousValue?: string | null;
+  newValue?: string | null;
 }
 
-export interface DailyClosing {
+export interface AdminUserSession {
   id: string;
-  date: string; // YYYY-MM-DD
-  month: string; // "01".."12"
-  day: number;
-  initialBalance: number;
-  reductionZ: number;
-  cashEntries: number; // Outras entradas
-  notes: string;
-  payments: Record<string, number>; // paymentMethodId or name -> amount
-  finalBalance: number;
-  cashDifference: number;
+  email: string;
+  name: string;
+  mustChangePassword: boolean;
 }
 
-export interface MonthlyPaymentEntry {
-  method: string;
-  amount: number;
-  percentage: number;
-}
-
-export interface MonthlyReportData {
-  month: string;
-  monthName: string;
-  totalSales: number;
-  totalCash: number;
-  totalCards: number;
-  totalExpenses: number;
-  totalCmv: number;
-  totalDiv: number;
-  cmvPct: number;
-  divPct: number;
-  dailyAverage: number;
-  salesExpectation: number;
-  finalBalance: number;
-  payments: MonthlyPaymentEntry[];
+export interface AdminStoreItem {
+  id: string;
+  slug: string;
+  companyName: string;
+  tradeName: string | null;
+  cnpj: string;
+  cnpjFormatted: string;
+  email: string;
+  phone: string | null;
+  planName: string;
+  monthlyFeeCents: number;
+  monthlyFeeBrl: number;
+  status: 'ACTIVE' | 'TRIAL' | 'EXPIRED' | 'BLOCKED' | 'DELETED';
+  effectiveStatus: string;
+  accessAllowed: boolean;
+  inGracePeriod: boolean;
+  daysUntilExpiry: number;
+  expiresAt: string;
+  gracePeriodDays: number;
+  dbName: string;
+  dbUser: string;
+  notes: string | null;
+  lastLoginAt: string | null;
+  deletedAt: string | null;
+  finalBackupPath: string | null;
+  purgeBackupAfterAt: string | null;
+  createdAt: string;
 }
