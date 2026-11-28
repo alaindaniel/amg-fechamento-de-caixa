@@ -10,13 +10,13 @@ FROM node:22-alpine AS runner
 RUN apk add --no-cache postgresql16-client tzdata && \
     cp /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime && \
     echo "America/Sao_Paulo" > /etc/timezone && \
-    mkdir -p /backups/daily /backups/deleted_stores && \
-    chown -R node:node /backups
+    mkdir -p /app /backups/daily /backups/deleted_stores && \
+    chown -R node:node /app /backups
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --chown=node:node package*.json ./
-USER node
+COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
-COPY --chown=node:node --from=builder /app/dist ./dist
+COPY --from=builder /app/dist ./dist
+USER node
 EXPOSE 3333
 CMD ["node", "dist/main.js"]
